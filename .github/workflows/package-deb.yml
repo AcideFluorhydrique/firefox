@@ -1,0 +1,67 @@
+name: Package Linux .deb
+
+# Repackage the Linux tarball of a Release as a .deb and add it to the same Release.
+# Nothing is compiled. release-firefox.yml calls this after publishing; run it by hand
+# to add a .deb to an older Release.
+# 把 Release 裡的 Linux tarball 重新包成 .deb，放回同一個 Release，不重新編譯。
+# release-firefox.yml 發佈後會自動呼叫；也可以手動跑，替舊的 Release 補一個 .deb。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag, e.g. v162.0.2 (empty = latest) / Release 的 tag（留空 = 最新）"
+        required: false
+        default: ""
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUT_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Download the Linux tarball
+        run: |
+          set -euo pipefail
+          tag="$INPUT_VERSION"
+          if [ -z "$tag" ]; then
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          fi
+          [[ "$tag" =~ ^v[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "bad tag / tag 格式不對: '$tag'"; exit 1; }
+          {
+            echo "TAG=$tag"
+            echo "DEB=firefox-${tag#v}-linux-x86_64.deb"
+          } >> "$GITHUB_ENV"
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" \
+            -p "firefox-${tag#v}-linux-x86_64.tar.xz" -O linux.tar.xz
+
+      - name: Build the .deb
+        run: bash .github/scripts/make-deb.sh linux.tar.xz "$TAG" "$DEB"
+
+      # Install it and open a page, so a broken .deb is never published
+      # 真的裝起來、開一個網頁，壞掉的 .deb 就不會發出去
+      - name: Install and smoke test
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q "./$DEB"
+          firefox-unofficial --version
+          bash .github/scripts/smoke-test.sh firefox-unofficial
+
+      - name: Upload to the release
+        run: gh release upload "$TAG" "$DEB" --clobber -R "$GITHUB_REPOSITORY"
