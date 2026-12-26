@@ -9,7 +9,7 @@ name: Release Firefox
 
 on:
   schedule:
-    - cron: "23 6 * * *"
+    - cron: "34 6 * * *"
   workflow_dispatch:
     inputs:
       force:
