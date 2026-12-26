@@ -6,7 +6,7 @@ name: Sync main with upstream
 
 on:
   schedule:
-    - cron: "37 3 */2 * *"
+    - cron: "48 3 */2 * *"
   workflow_dispatch:
 
 permissions:
