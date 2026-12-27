@@ -1,4 +1,7 @@
-name: Build Fenix APK
+name: Build Klar APK
+
+# Firefox Klar（Focus 的姊妹版，套件名 org.mozilla.klar.debug）。做法跟 build-fenix.yml 一樣：
+# 引擎用 Mozilla 編好的（artifact mode），只編 App 本身。
 
 on:
   workflow_dispatch:
@@ -108,28 +111,27 @@ jobs:
           cp "$GITHUB_WORKSPACE/../ci-keys/fenix-debug.keystore" "$HOME/.android/debug.keystore"
           echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
 
-      # debug 版預設開 StrictMode penaltyDeath：主執行緒一有磁碟讀寫就故意閃退（給 Mozilla 開發者抓效能問題用）。
-      # 小米 HyperOS 等系統會在 App 啟動時插入自己的程式碼觸發違規，導致一開就閃退，所以只保留記錄、不閃退。
+      # debug 版預設開 LeakCanary：桌面會多一個 Leaks 圖示，還會不時暫停 App 傾印記憶體。改成預設關閉，設定裡仍可打開。
       # 找不到要改的那行就直接失敗，避免上游改了寫法而我們沒發現。
-      - name: Disable StrictMode penaltyDeath
+      - name: Turn LeakCanary off by default
         run: |
-          f=mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt
-          grep -q 'components.strictMode.enableStrictMode(true)' "$f"
-          sed -i 's/components\.strictMode\.enableStrictMode(true)/components.strictMode.enableStrictMode(false)/' "$f"
-          grep -n 'enableStrictMode(' "$f"
+          f=mobile/android/focus-android/app/src/debug/java/org/mozilla/focus/DebugFocusApplication.kt
+          grep -q 'R.string.pref_key_leakcanary), true)' "$f"
+          sed -i 's/R\.string\.pref_key_leakcanary), true)/R.string.pref_key_leakcanary), false)/' "$f"
+          grep -n 'pref_key_leakcanary' "$f"
 
       # debug 版的版號預設是「1.0.年週」（例如 1.0.2646），跟 Release 的 Firefox 版號對不上，
       # Obtainium 會一直以為有新版。改成跟 Gecko 一樣的版號（例如 159.0.1）。
-      - name: Use Firefox version as Fenix versionName
+      - name: Use Firefox version as Klar versionName
         run: |
-          f=mobile/android/fenix/app/build.gradle
+          f=mobile/android/focus-android/app/build.gradle
           v=$(tr -d '[:space:]' < browser/config/version_display.txt)
           grep -q 'versionName Config.generateDebugVersionName()' "$f"
           sed -i "s/versionName Config.generateDebugVersionName()/versionName \"$v\"/" "$f"
           grep -n "versionName \"" "$f"
 
-      - name: Build Fenix APK
-        run: ./mach gradle fenix:assembleDebug
+      - name: Build Klar APK
+        run: ./mach gradle focus-android:assembleKlarDebug
 
       - name: Verify APK signature
         run: |
@@ -145,6 +147,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: fenix-debug-${{ inputs.target }}
-          path: objdir-frontend/gradle/build/mobile/android/fenix/app/outputs/apk/**/*.apk
+          name: klar-debug-${{ inputs.target }}
+          path: objdir-frontend/gradle/build/mobile/android/focus-android/app/outputs/apk/**/*.apk
           if-no-files-found: error
