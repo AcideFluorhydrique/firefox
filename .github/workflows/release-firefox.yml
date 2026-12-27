@@ -117,10 +117,18 @@ jobs:
       source_ref: ${{ needs.check.outputs.sha }}
       target: aarch64-linux-android
 
+  klar-arm64:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    uses: ./.github/workflows/build-klar.yml
+    with:
+      source_ref: ${{ needs.check.outputs.sha }}
+      target: aarch64-linux-android
+
   # Publish the Release only if all platforms succeed; if any job fails, skip publishing and retry on the next daily schedule
   # 全部平台都成功才發 Release；有任何一個失敗就不發，隔天排程會再試一次
   publish:
-    needs: [check, linux, windows, macos-arm64, macos-x64, fenix-arm64]
+    needs: [check, linux, windows, macos-arm64, macos-x64, fenix-arm64, klar-arm64]
     runs-on: ubuntu-latest
     steps:
       - name: Download build artifacts
@@ -157,6 +165,7 @@ jobs:
           pick_mac aarch64-apple-darwin arm64
           pick_mac x86_64-apple-darwin  x64
           pick 'dist/fenix-debug-*/*arm64-v8a*.apk' "fenix-$VERSION-arm64-v8a-debug.apk"
+          pick 'dist/klar-debug-*/*arm64-v8a*.apk' "klar-$VERSION-arm64-v8a-debug.apk"
           ls -lh release
 
       - name: Create release
@@ -171,11 +180,13 @@ jobs:
             "Built from official release tag \`$UPSTREAM_TAG\` of mozilla-firefox/firefox (commit $SHA).
 
           - Linux / Windows / macOS: Unsigned builds compiled from official source code
-          - Android: Fenix debug build (package name: \`org.mozilla.fenix.debug\`), can be installed alongside official Firefox" \
+          - Android: Fenix debug build (package name: \`org.mozilla.fenix.debug\`), can be installed alongside official Firefox
+          - Android: Firefox Klar debug build (package name: \`org.mozilla.klar.debug\`), can be installed alongside official Klar" \
             "從 mozilla-firefox/firefox 的正式版 tag \`$UPSTREAM_TAG\` 編譯（commit $SHA）。
 
           - Linux / Windows / macOS：未簽名的官方原始碼編譯版
-          - Android：Fenix debug 版（包名 \`org.mozilla.fenix.debug\`），可以和官方 Firefox 同時安裝")
+          - Android：Fenix debug 版（包名 \`org.mozilla.fenix.debug\`），可以和官方 Firefox 同時安裝
+          - Android：Firefox Klar debug 版（包名 \`org.mozilla.klar.debug\`），可以和官方 Klar 同時安裝")
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" release/* --clobber -R "$GITHUB_REPOSITORY"
           else
